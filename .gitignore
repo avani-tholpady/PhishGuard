@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv
+venv/
+ENV/
+.env
+
+# Datasets (Too large for GitHub)
+backend/phishing_dataset.csv
+backend/raw_urls_dataset.csv
+backend/feedback_log.csv
+
+# IDEs
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PhishGuard — Live Threat Map</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root { --bg:#030712; --surface:rgba(15,23,42,0.8); --border:rgba(99,102,241,0.25); --neon:#6366f1; --neon2:#22d3ee; --neon3:#a78bfa; --text:#f1f5f9; --muted:#94a3b8; }
+    *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+
+    nav{position:fixed;top:0;left:0;right:0;z-index:1000;display:flex;align-items:center;justify-content:space-between;padding:18px 48px;background:rgba(3,7,18,0.85);backdrop-filter:blur(20px);border-bottom:1px solid var(--border)}
+    .logo{display:flex;align-items:center;gap:10px;text-decoration:none}
+    .logo-icon{width:36px;height:36px;background:linear-gradient(135deg,var(--neon),var(--neon2));border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px}
+    .logo-text{font-size:1.25rem;font-weight:700;background:linear-gradient(90deg,var(--neon3),var(--neon2));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+    .nav-btn{padding:9px 22px;border-radius:8px;font-size:.875rem;font-weight:600;cursor:pointer;border:1px solid var(--border);background:transparent;color:var(--muted);text-decoration:none;transition:all .25s}
+    .nav-btn:hover{border-color:var(--neon3);color:var(--neon3)}
+
+    .map-header{padding:100px 48px 20px;text-align:center}
+    .map-header h1{font-size:2.2rem;font-weight:800;margin-bottom:8px}
+    .map-header h1 span{background:linear-gradient(90deg,var(--neon2),var(--neon3));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+    .map-header p{color:var(--muted);font-size:.95rem}
+
+    .map-container{margin:20px 48px 40px;border-radius:20px;overflow:hidden;border:1px solid var(--border);box-shadow:0 0 60px rgba(99,102,241,0.12)}
+    #map{height:65vh;background:#0a0f1e}
+
+    .stats-row{display:flex;justify-content:center;gap:40px;padding:0 48px 40px;flex-wrap:wrap}
+    .stat-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px 28px;text-align:center;min-width:160px}
+    .stat-card .num{font-size:1.8rem;font-weight:800;background:linear-gradient(90deg,var(--neon2),var(--neon3));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+    .stat-card .label{font-size:.8rem;color:var(--muted);margin-top:4px}
+
+    .leaflet-tile-pane{filter:brightness(0.7) contrast(1.2) saturate(0.3) hue-rotate(180deg)}
+    .leaflet-popup-content-wrapper{background:#1e293b;color:#f1f5f9;border-radius:10px;border:1px solid rgba(99,102,241,0.3)}
+    .leaflet-popup-tip{background:#1e293b}
+
+    @media(max-width:640px){nav{padding:14px 20px}.map-container{margin:20px 16px}.map-header{padding:90px 20px 16px}}
+  </style>
+</head>
+<body>
+
+<nav>
+  <a href="main.html" class="logo">
+    <div class="logo-icon">🛡️</div>
+    <span class="logo-text">PhishGuard</span>
+  </a>
+  <a href="main.html" class="nav-btn">← Back to Scanner</a>
+</nav>
+
+<div class="map-header">
+  <h1>🗺️ Live <span>Threat Map</span></h1>
+  <p>Real-time visualization of scanned URLs and their server locations</p>
+</div>
+
+<div class="map-container">
+  <div id="map"></div>
+</div>
+
+<div class="stats-row">
+  <div class="stat-card"><div class="num" id="totalScans">0</div><div class="label">Total Scans</div></div>
+  <div class="stat-card"><div class="num" id="phishCount">0</div><div class="label">Phishing Detected</div></div>
+  <div class="stat-card"><div class="num" id="legitCount">0</div><div class="label">Legitimate</div></div>
+  <div class="stat-card"><div class="num" id="countryCount">0</div><div class="label">Countries</div></div>
+</div>
+
+<script>
+  // Dark map tiles
+  const map = L.map('map').setView([20, 0], 2);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; CartoDB', maxZoom: 18
+  }).addTo(map);
+
+  async function loadScans() {
+    try {
+      const res = await fetch('http://127.0.0.1:5000/map-data');
+      const data = await res.json();
+      const scans = data.scans || [];
+
+      let phish = 0, legit = 0;
+      const countries = new Set();
+
+      scans.forEach(s => {
+        if (!s.lat || !s.lon) return;
+        const isPhishing = s.result === 'Phishing';
+        if (isPhishing) phish++; else legit++;
+        if (s.country) countries.add(s.country);
+
+        const color = isPhishing ? '#ef4444' : '#10b981';
+        const icon = isPhishing ? '🚨' : '✅';
+
+        L.circleMarker([s.lat, s.lon], {
+          radius: 8, fillColor: color, color: color, weight: 2, opacity: 0.9, fillOpacity: 0.5
+        }).addTo(map).bindPopup(
+          `<div style="font-family:Inter,sans-serif">
+            <strong>${icon} ${s.result}</strong><br>
+            <span style="font-size:0.82rem;color:#94a3b8">${s.url ? s.url.substring(0,50)+'...' : ''}</span><br>
+            <span style="font-size:0.78rem;color:#64748b">${s.city||''} ${s.country||''} | ${s.timestamp ? new Date(s.timestamp).toLocaleString() : ''}</span>
+          </div>`
+        );
+      });
+
+      document.getElementById('totalScans').textContent = scans.length;
+      document.getElementById('phishCount').textContent = phish;
+      document.getElementById('legitCount').textContent = legit;
+      document.getElementById('countryCount').textContent = countries.size;
+    } catch(e) {
+      console.error('Map data error:', e);
+    }
+  }
+
+  loadScans();
+  setInterval(loadScans, 15000); // Refresh every 15s
+</script>
+</body>
+</html>

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PhishGuard — AI URL Threat Scanner</title>
+  <meta name="description"
+    content="AI-powered phishing URL detection with QR scanning, threat maps, and PDF reports." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="main.css" />
+  <!-- jsQR for QR code scanning -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <!-- jsPDF for PDF export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+
+<body>
+
+  <canvas id="bg-canvas"></canvas>
+
+  <!-- Nav -->
+  <nav>
+    <a href="main.html" class="logo">
+      <div class="logo-icon">🛡️</div>
+      <span class="logo-text">PhishGuard</span>
+    </a>
+    <div class="nav-links">
+      <a href="map.html" class="nav-btn btn-ghost">🗺️ Threat Map</a>
+      <a href="login.html?tab=login" class="nav-btn btn-ghost">Login</a>
+      <a href="login.html?tab=signup" class="nav-btn btn-primary">Sign Up</a>
+    </div>
+  </nav>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="badge">
+      <span class="badge-dot"></span>
+      AI-Powered Threat Detection
+    </div>
+
+    <h1>Is That Link<br /><span>Safe or Deadly?</span></h1>
+    <p class="subtitle">
+      Scan any URL or QR code instantly with our ensemble ML model.
+      Detect phishing attempts before they steal your data.
+    </p>
+
+    <!-- Scanner Card -->
+    <div class="scanner-card">
+      <!-- Tabs: URL / QR -->
+      <div class="scan-tabs">
+        <button class="scan-tab active" data-tab="url" onclick="switchScanTab('url')">🌐 Paste URL</button>
+        <button class="scan-tab" data-tab="qr" onclick="switchScanTab('qr')">📷 Scan QR Code</button>
+      </div>
+
+      <!-- URL input -->
+      <div class="url-section active">
+        <div class="card-label">🔍 URL Threat Scanner</div>
+        <div class="input-wrapper">
+          <span class="url-icon">🌐</span>
+          <input type="text" id="urlInput" placeholder="https://suspicious-site.com/login" autocomplete="off"
+            spellcheck="false" />
+        </div>
+      </div>
+
+      <!-- QR upload -->
+      <div class="qr-section">
+        <div class="card-label">📷 QR Code Scanner</div>
+        <div class="qr-drop" id="qrDrop">
+          📷 Drop QR code image here or click to upload
+          <input type="file" id="qrFile" accept="image/*" />
+        </div>
+      </div>
+
+      <button class="scan-btn" id="scanBtn" onclick="checkURL()">
+        <span>⚡</span>
+        <span id="btnText">Scan URL Now</span>
+      </button>
+
+      <div id="result"></div>
+    </div>
+  </section>
+
+  <!-- Stats -->
+  <div class="stats-bar">
+    <div class="stat-item">
+      <div class="stat-num">129K+</div>
+      <div class="stat-label">URLs Trained On</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-num">83%</div>
+      <div class="stat-label">Model Accuracy</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-num">12</div>
+      <div class="stat-label">Detection Features</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-num">&lt;1s</div>
+      <div class="stat-label">Scan Speed</div>
+    </div>
+  </div>
+
+  <!-- Features -->
+  <div class="features">
+    <div class="feature-card">
+      <div class="feature-icon">🤖</div>
+      <div class="feature-title">Ensemble ML Model</div>
+      <div class="feature-desc">Three models vote together for maximum accuracy on 129K+ real URLs.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">📷</div>
+      <div class="feature-title">QR Code Scanner</div>
+      <div class="feature-desc">Upload or drag-and-drop a QR code image to instantly scan the hidden URL.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🔗</div>
+      <div class="feature-title">Safe URL Suggestion</div>
+      <div class="feature-desc">When phishing is detected, we show you the real official website to visit safely.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">📄</div>
+      <div class="feature-title">PDF Report Export</div>
+      <div class="feature-desc">Download a professional PDF report for any scan — great for evidence and audits.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🗺️</div>
+      <div class="feature-title">Live Threat Map</div>
+      <div class="feature-desc">See where phishing attacks originate on a real-time interactive world map.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">👍</div>
+      <div class="feature-title">User Feedback Loop</div>
+      <div class="feature-desc">Rate results to help improve the model — your feedback trains future versions.</div>
+    </div>
+  </div>
+
+  <script src="main.js"></script>
+</body>
+
+</html>

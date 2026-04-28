@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PhishGuard — Login</title>
+  <meta name="description" content="Login or sign up to PhishGuard — your AI phishing detection shield."/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg: #030712;
+      --surface: rgba(15, 23, 42, 0.85);
+      --border: rgba(99, 102, 241, 0.25);
+      --neon: #6366f1;
+      --neon2: #22d3ee;
+      --neon3: #a78bfa;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --danger: #ef4444;
+    }
+
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* ── Canvas bg ── */
+    #bg-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      opacity: 0.4;
+    }
+
+    /* ── Glow blobs ── */
+    .blob {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(90px);
+      z-index: 0;
+      animation: drift 10s ease-in-out infinite alternate;
+    }
+    .blob-1 { width:420px; height:420px; background:rgba(99,102,241,0.18); top:-80px; left:-80px; }
+    .blob-2 { width:320px; height:320px; background:rgba(34,211,238,0.12); bottom:-60px; right:-60px; animation-delay:-4s; }
+    .blob-3 { width:260px; height:260px; background:rgba(167,139,250,0.1); top:50%; left:50%; transform:translate(-50%,-50%); animation-delay:-7s; }
+
+    @keyframes drift {
+      from { transform: translate(0,0) scale(1); }
+      to   { transform: translate(30px,20px) scale(1.07); }
+    }
+
+    /* ── Card ── */
+    .card {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      max-width: 440px;
+      margin: 24px;
+      background: var(--surface);
+      backdrop-filter: blur(28px);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 44px 40px 40px;
+      box-shadow: 0 0 80px rgba(99,102,241,0.14), 0 40px 80px rgba(0,0,0,0.6);
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--neon), var(--neon2), transparent);
+    }
+
+    /* ── Logo ── */
+    .card-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 32px;
+      text-decoration: none;
+    }
+    .logo-icon {
+      width: 38px; height: 38px;
+      background: linear-gradient(135deg, var(--neon), var(--neon2));
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+    .logo-text {
+      font-size: 1.25rem;
+      font-weight: 700;
+      background: linear-gradient(90deg, var(--neon3), var(--neon2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    /* ── Tabs ── */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      margin-bottom: 32px;
+    }
+    .tab {
+      flex: 1;
+      padding: 10px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.9rem;
+      font-weight: 600;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+    .tab.active {
+      background: linear-gradient(135deg, var(--neon), var(--neon3));
+      color: white;
+      box-shadow: 0 4px 15px rgba(99,102,241,0.35);
+    }
+
+    /* ── Forms ── */
+    .form { display: none; }
+    .form.active { display: block; animation: fadeIn 0.35s ease; }
+
+    @keyframes fadeIn {
+      from { opacity:0; transform: translateY(10px); }
+      to   { opacity:1; transform: translateY(0); }
+    }
+
+    .form-title {
+      font-size: 1.5rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .form-sub {
+      font-size: 0.875rem;
+      color: var(--muted);
+      margin-bottom: 28px;
+    }
+
+    /* ── Floating label inputs ── */
+    .field {
+      position: relative;
+      margin-bottom: 20px;
+    }
+    .field input {
+      width: 100%;
+      padding: 18px 16px 8px 44px;
+      background: rgba(255,255,255,0.04);
+      border: 1.5px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      color: var(--text);
+      font-size: 0.95rem;
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      transition: all 0.3s;
+    }
+    .field input::placeholder { color: transparent; }
+    .field input:focus,
+    .field input:not(:placeholder-shown) {
+      border-color: var(--neon);
+      background: rgba(99,102,241,0.06);
+    }
+    .field input:focus { box-shadow: 0 0 0 3px rgba(99,102,241,0.15); }
+
+    .field label {
+      position: absolute;
+      left: 44px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 0.9rem;
+      color: var(--muted);
+      pointer-events: none;
+      transition: all 0.25s;
+    }
+    .field input:focus ~ label,
+    .field input:not(:placeholder-shown) ~ label {
+      top: 10px;
+      font-size: 0.7rem;
+      color: var(--neon3);
+      letter-spacing: 0.03em;
+    }
+
+    .field-icon {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 17px;
+      color: var(--muted);
+      pointer-events: none;
+      z-index: 1;
+      transition: color 0.3s;
+    }
+    .field input:focus ~ label ~ .field-icon,
+    .field input:not(:placeholder-shown) ~ label ~ .field-icon {
+      color: var(--neon3);
+    }
+
+    /* Eye toggle */
+    .eye-toggle {
+      position: absolute;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 16px;
+      padding: 4px;
+      transition: color 0.25s;
+    }
+    .eye-toggle:hover { color: var(--neon3); }
+
+    /* ── Submit btn ── */
+    .submit-btn {
+      width: 100%;
+      padding: 15px;
+      background: linear-gradient(135deg, var(--neon), var(--neon3));
+      color: white;
+      font-size: 1rem;
+      font-weight: 700;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      margin-top: 6px;
+      transition: all 0.3s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .submit-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 30px rgba(99,102,241,0.4);
+    }
+    .submit-btn:disabled { opacity: 0.65; cursor: not-allowed; transform: none; }
+
+    /* ── Error msg ── */
+    .error-msg {
+      display: none;
+      background: rgba(239,68,68,0.1);
+      border: 1px solid rgba(239,68,68,0.35);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.85rem;
+      color: #fca5a5;
+      margin-bottom: 16px;
+      animation: fadeIn 0.3s;
+    }
+    .error-msg.show { display: flex; align-items: center; gap: 8px; }
+
+    /* ── Divider ── */
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 20px 0;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+    .divider::before, .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: rgba(255,255,255,0.08);
+    }
+
+    /* ── Back link ── */
+    .back-link {
+      display: block;
+      text-align: center;
+      margin-top: 22px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      text-decoration: none;
+    }
+    .back-link span {
+      color: var(--neon3);
+      font-weight: 600;
+    }
+    .back-link:hover span { text-decoration: underline; }
+
+    /* Success overlay */
+    .success-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(3,7,18,0.9);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 16px;
+      animation: fadeIn 0.3s;
+    }
+    .success-overlay.show { display: flex; }
+    .success-icon {
+      font-size: 4rem;
+      animation: popIn 0.5s cubic-bezier(0.16,1,0.3,1);
+    }
+    @keyframes popIn {
+      from { transform: scale(0); opacity: 0; }
+      to   { transform: scale(1); opacity: 1; }
+    }
+    .success-text {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #6ee7b7;
+    }
+    .success-sub { color: var(--muted); font-size: 0.9rem; }
+
+    @media (max-width: 480px) {
+      .card { padding: 36px 24px 32px; }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="bg-canvas"></canvas>
+<div class="blob blob-1"></div>
+<div class="blob blob-2"></div>
+<div class="blob blob-3"></div>
+
+<!-- Success overlay -->
+<div class="success-overlay" id="successOverlay">
+  <div class="success-icon">🛡️</div>
+  <div class="success-text">You're In!</div>
+  <div class="success-sub">Redirecting to PhishGuard scanner...</div>
+</div>
+
+<div class="card">
+  <!-- Logo -->
+  <a href="main.html" class="card-logo">
+    <div class="logo-icon">🛡️</div>
+    <span class="logo-text">PhishGuard</span>
+  </a>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" id="tabLogin"  onclick="switchTab('login')">Login</button>
+    <button class="tab"        id="tabSignup" onclick="switchTab('signup')">Sign Up</button>
+  </div>
+
+  <!-- ── LOGIN FORM ── -->
+  <div class="form active" id="formLogin">
+    <div class="form-title">Welcome back 👋</div>
+    <div class="form-sub">Login to your PhishGuard account</div>
+
+    <div class="error-msg" id="loginError">⚠️ <span id="loginErrorText">Invalid email or password.</span></div>
+
+    <div class="field">
+      <input type="email" id="loginEmail" placeholder="Email address" autocomplete="email"/>
+      <label for="loginEmail">Email address</label>
+      <span class="field-icon">📧</span>
+    </div>
+
+    <div class="field">
+      <input type="password" id="loginPassword" placeholder="Password" autocomplete="current-password"/>
+      <label for="loginPassword">Password</label>
+      <span class="field-icon">🔑</span>
+      <button class="eye-toggle" type="button" onclick="toggleEye('loginPassword', this)">👁️</button>
+    </div>
+
+    <button class="submit-btn" id="loginBtn" onclick="doLogin()">
+      <span>Login to Account</span> <span>→</span>
+    </button>
+  </div>
+
+  <!-- ── SIGNUP FORM ── -->
+  <div class="form" id="formSignup">
+    <div class="form-title">Create account ✨</div>
+    <div class="form-sub">Join PhishGuard and stay protected</div>
+
+    <div class="field">
+      <input type="text" id="signupName" placeholder="Full name" autocomplete="name"/>
+      <label for="signupName">Full name</label>
+      <span class="field-icon">👤</span>
+    </div>
+
+    <div class="field">
+      <input type="email" id="signupEmail" placeholder="Email address" autocomplete="email"/>
+      <label for="signupEmail">Email address</label>
+      <span class="field-icon">📧</span>
+    </div>
+
+    <div class="field">
+      <input type="password" id="signupPassword" placeholder="Password" autocomplete="new-password"/>
+      <label for="signupPassword">Create password</label>
+      <span class="field-icon">🔑</span>
+      <button class="eye-toggle" type="button" onclick="toggleEye('signupPassword', this)">👁️</button>
+    </div>
+
+    <button class="submit-btn" id="signupBtn" onclick="doSignup()">
+      <span>Create Account</span> <span>→</span>
+    </button>
+  </div>
+
+  <a href="main.html" class="back-link">← Back to <span>PhishGuard Scanner</span></a>
+</div>
+
+<script>
+  // ── Canvas background ──
+  const canvas = document.getElementById('bg-canvas');
+  const ctx    = canvas.getContext('2d');
+  let W, H, particles = [];
+
+  function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+
+  class Particle {
+    constructor() { this.reset(); }
+    reset() {
+      this.x = Math.random() * W;
+      this.y = Math.random() * H;
+      this.r = Math.random() * 1.4 + 0.3;
+      this.vx = (Math.random() - 0.5) * 0.35;
+      this.vy = (Math.random() - 0.5) * 0.35;
+      this.alpha = Math.random() * 0.5 + 0.1;
+      this.color = Math.random() > 0.5 ? '99,102,241' : '34,211,238';
+    }
+    update() {
+      this.x += this.vx; this.y += this.vy;
+      if (this.x<0||this.x>W||this.y<0||this.y>H) this.reset();
+    }
+    draw() {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.r, 0, Math.PI*2);
+      ctx.fillStyle = `rgba(${this.color},${this.alpha})`;
+      ctx.fill();
+    }
+  }
+
+  function initP() {
+    particles = [];
+    const n = Math.floor(W*H/9000);
+    for (let i=0;i<n;i++) particles.push(new Particle());
+  }
+
+  function animate() {
+    ctx.clearRect(0,0,W,H);
+    for (let i=0;i<particles.length;i++) {
+      for (let j=i+1;j<particles.length;j++) {
+        const dx=particles[i].x-particles[j].x, dy=particles[i].y-particles[j].y;
+        const d=Math.sqrt(dx*dx+dy*dy);
+        if(d<100){
+          ctx.beginPath();
+          ctx.moveTo(particles[i].x, particles[i].y);
+          ctx.lineTo(particles[j].x, particles[j].y);
+          ctx.strokeStyle=`rgba(99,102,241,${0.12*(1-d/100)})`;
+          ctx.lineWidth=0.5; ctx.stroke();
+        }
+      }
+    }
+    particles.forEach(p=>{ p.update(); p.draw(); });
+    requestAnimationFrame(animate);
+  }
+
+  window.addEventListener('resize', ()=>{ resize(); initP(); });
+  resize(); initP(); animate();
+
+  // ── Tab switching ──
+  function switchTab(tab) {
+    document.getElementById('formLogin').classList.toggle('active',  tab==='login');
+    document.getElementById('formSignup').classList.toggle('active', tab==='signup');
+    document.getElementById('tabLogin').classList.toggle('active',   tab==='login');
+    document.getElementById('tabSignup').classList.toggle('active',  tab==='signup');
+    clearError();
+  }
+
+  // ── Eye toggle ──
+  function toggleEye(inputId, btn) {
+    const inp = document.getElementById(inputId);
+    if (inp.type === 'password') { inp.type = 'text'; btn.textContent = '🙈'; }
+    else                          { inp.type = 'password'; btn.textContent = '👁️'; }
+  }
+
+  // ── Error helpers ──
+  function showError(id, msg) {
+    const el = document.getElementById(id);
+    document.getElementById(id + 'Text').textContent = msg;
+    el.classList.add('show');
+  }
+  function clearError() {
+    document.querySelectorAll('.error-msg').forEach(e => e.classList.remove('show'));
+  }
+
+  // ── Login ──
+  async function doLogin() {
+    clearError();
+    const email    = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPassword').value.trim();
+
+    if (!email || !password) { showError('loginError', 'Please fill in all fields.'); return; }
+
+    const btn = document.getElementById('loginBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span style="opacity:.7">Verifying...</span>';
+
+    try {
+      const res  = await fetch('http://127.0.0.1:5000/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+
+      if (data.status === 'success') {
+        document.getElementById('successOverlay').classList.add('show');
+        setTimeout(() => { window.location.href = 'main.html'; }, 1800);
+      } else {
+        showError('loginError', data.message || 'Invalid email or password.');
+        btn.disabled = false;
+        btn.innerHTML = '<span>Login to Account</span> <span>→</span>';
+      }
+    } catch (e) {
+      showError('loginError', 'Cannot reach server. Is Flask running on port 5000?');
+      btn.disabled = false;
+      btn.innerHTML = '<span>Login to Account</span> <span>→</span>';
+    }
+  }
+
+  // ── Sign Up (demo) ──
+  function doSignup() {
+    clearError();
+    const name  = document.getElementById('signupName').value.trim();
+    const email = document.getElementById('signupEmail').value.trim();
+    const pass  = document.getElementById('signupPassword').value.trim();
+    if (!name || !email || !pass) { showError('loginError', 'Please fill in all fields.'); return; }
+
+    const btn = document.getElementById('signupBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span style="opacity:.7">Creating account...</span>';
+
+    setTimeout(() => {
+      document.getElementById('successOverlay').classList.add('show');
+      setTimeout(() => { window.location.href = 'main.html'; }, 1800);
+    }, 1000);
+  }
+
+  // Enter key support
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const isLogin = document.getElementById('formLogin').classList.contains('active');
+    if (isLogin) doLogin(); else doSignup();
+  });
+
+  // Check URL query param for default tab
+  window.addEventListener('DOMContentLoaded', () => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'signup') {
+      switchTab('signup');
+    }
+  });
+</script>
+
+</body>
+</html>
