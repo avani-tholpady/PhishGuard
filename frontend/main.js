@@ -76,7 +76,7 @@ async function checkURL() {
   resultEl.innerHTML = '<div class="scanner-anim"><div class="scan-ring"></div><div><div class="result-title" style="color:#a5b4fc">Analyzing URL...</div><div class="result-sub">Running threat detection</div></div></div>';
 
   try {
-    const res = await fetch('http://127.0.0.1:5000/predict', {
+    const res = await fetch('/predict', {
       method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({url})
     });
     const data = await res.json();
@@ -135,7 +135,7 @@ function feedbackHTML(url, result) {
 
 async function sendFeedback(url, result, correct, btn) {
   try {
-    await fetch('http://127.0.0.1:5000/feedback', {
+    await fetch('/feedback', {
       method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({url, result, correct})
     });

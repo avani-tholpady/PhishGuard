@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 import pickle, os, re, socket, csv, datetime, threading
 from urllib.parse import urlparse
@@ -7,12 +7,13 @@ from feature_extraction import extract_features, SHORTENERS, FEATURE_COLS, SUSPI
 import requests as http
 from collections import deque
 
-app = Flask(__name__)
-CORS(app)
-
 BASE_DIR     = os.path.dirname(os.path.abspath(__file__))
-MODEL_PATH   = os.path.join(BASE_DIR, "model", "phishing_model.pkl")
+FRONTEND_DIR = os.path.abspath(os.path.join(BASE_DIR, "..", "frontend"))
+MODEL_PATH   = os.path.abspath(os.path.join(BASE_DIR, "..", "model", "phishing_model.pkl"))
 FEEDBACK_CSV = os.path.join(BASE_DIR, "feedback_log.csv")
+
+app = Flask(__name__, static_folder=FRONTEND_DIR, template_folder=FRONTEND_DIR)
+CORS(app)
 
 # ── Brand registry ────────────────────────────────────────────────────────────
 BRAND_URLS = {
@@ -152,8 +153,12 @@ def geolocate_async(url: str, result: str):
 
 # ── Routes ────────────────────────────────────────────────────────────────────
 @app.route("/")
-def home():
-    return "PhishGuard API is running!"
+def index():
+    return send_from_directory(FRONTEND_DIR, 'main.html')
+
+@app.route('/<path:path>')
+def static_files(path):
+    return send_from_directory(FRONTEND_DIR, path)
 
 @app.route("/predict", methods=["POST"])
 def predict():

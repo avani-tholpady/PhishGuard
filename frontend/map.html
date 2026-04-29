@@ -75,7 +75,7 @@
 
   async function loadScans() {
     try {
-      const res = await fetch('http://127.0.0.1:5000/map-data');
+      const res = await fetch('/map-data');
       const data = await res.json();
       const scans = data.scans || [];
 
