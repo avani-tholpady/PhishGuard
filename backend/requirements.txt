@@ -5,6 +5,5 @@ scikit-learn
 requests
 numpy
 gunicorn
-jsQR
 jsonschema
 urllib3
