@@ -13,6 +13,7 @@ MODEL_PATH   = os.path.join(BASE_DIR, "model", "phishing_model.pkl")
 FEEDBACK_CSV = os.path.join(BASE_DIR, "feedback_log.csv")
 
 app = Flask(__name__, static_folder=FRONTEND_DIR, template_folder=FRONTEND_DIR)
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 CORS(app)
 
 # ── Brand registry ────────────────────────────────────────────────────────────
