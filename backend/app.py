@@ -40,6 +40,54 @@ BRAND_URLS = {
 }
 KNOWN_BRANDS = list(BRAND_URLS.keys())
 
+# Exact official domains per brand (subdomains of these are also trusted)
+OFFICIAL_DOMAINS = {
+    'google':        {'google.com', 'google.co.in', 'google.co.uk', 'google.in', 'google.ca',
+                      'google.com.au', 'google.de', 'google.fr', 'google.co.jp', 'google.com.br',
+                      'gmail.com', 'google.org'},
+    'youtube':       {'youtube.com'},
+    'facebook':      {'facebook.com', 'fb.com'},
+    'instagram':     {'instagram.com'},
+    'twitter':       {'twitter.com', 'x.com'},
+    'amazon':        {'amazon.com', 'amazon.in', 'amazon.co.in', 'amazon.co.uk',
+                      'amazon.de', 'amazon.fr', 'amazon.co.jp', 'amazon.ca', 'amazon.com.au'},
+    'apple':         {'apple.com', 'icloud.com'},
+    'microsoft':     {'microsoft.com', 'live.com', 'outlook.com', 'office.com', 'azure.com'},
+    'netflix':       {'netflix.com'},
+    'paypal':        {'paypal.com'},
+    'ebay':          {'ebay.com', 'ebay.in', 'ebay.co.uk'},
+    'linkedin':      {'linkedin.com'},
+    'whatsapp':      {'whatsapp.com'},
+    'gmail':         {'mail.google.com', 'gmail.com'},
+    'yahoo':         {'yahoo.com', 'yahoo.co.in', 'yahoo.co.uk'},
+    'outlook':       {'outlook.live.com', 'outlook.com'},
+    'dropbox':       {'dropbox.com'},
+    'github':        {'github.com'},
+    'reddit':        {'reddit.com'},
+    'wikipedia':     {'wikipedia.org'},
+    'adobe':         {'adobe.com'},
+    'spotify':       {'spotify.com'},
+    'zoom':          {'zoom.us'},
+    'tiktok':        {'tiktok.com'},
+    'snapchat':      {'snapchat.com'},
+    'pinterest':     {'pinterest.com'},
+    'shopify':       {'shopify.com'},
+    'wordpress':     {'wordpress.com'},
+    'bankofamerica': {'bankofamerica.com'},
+    'wellsfargo':    {'wellsfargo.com'},
+    'chase':         {'chase.com'},
+    'citibank':      {'citibank.com'},
+    'hsbc':          {'hsbc.com'},
+    'sbi':           {'onlinesbi.sbi', 'sbi.co.in'},
+    'onlinesbi':     {'onlinesbi.sbi', 'sbi.co.in'},
+    'icicibank':     {'icicibank.com'},
+    'hdfcbank':      {'hdfcbank.com'},
+    'axisbank':      {'axisbank.com'},
+}
+
+TRUSTED_TLDS = {'gov', 'edu', 'mil'}
+TRUSTED_SLD_PREFIXES = ('gov.', 'edu.', 'ac.', 'mil.')
+
 LEET_TRANS = str.maketrans({'0': 'o', '1': 'l', '3': 'e', '4': 'a', '5': 's', '7': 't'})
 
 # In-memory scan history for threat map (last 100 scans with geo)
@@ -57,6 +105,54 @@ except Exception as e:
 # ── Helpers ───────────────────────────────────────────────────────────────────
 def is_shortener(domain: str) -> bool:
     return any(domain == s or domain.endswith("." + s) for s in SHORTENERS)
+
+def get_official_brand(domain: str):
+    """Returns brand name if domain is an exact official domain or its subdomain."""
+    for brand, domains in OFFICIAL_DOMAINS.items():
+        if any(domain == d or domain.endswith("." + d) for d in domains):
+            return brand
+    return None
+
+def is_trusted_tld(domain: str) -> bool:
+    """Returns True for restricted government, educational, or military TLDs."""
+    parts = [p for p in domain.lower().split('.') if p]
+    if len(parts) < 2:
+        return False
+    if parts[-1] in TRUSTED_TLDS:
+        return True
+    if len(parts) >= 3:
+        sld = f"{parts[-2]}.{parts[-1]}"
+        if sld in SECOND_LEVEL_TLDS and sld.startswith(TRUSTED_SLD_PREFIXES):
+            return True
+    return False
+
+def get_subdomain_labels(domain: str) -> list:
+    parts = [p for p in domain.lower().split('.') if p]
+    if len(parts) >= 3 and f"{parts[-2]}.{parts[-1]}" in SECOND_LEVEL_TLDS:
+        return parts[:-3]
+    if len(parts) >= 2:
+        return parts[:-2]
+    return []
+
+def brand_in_subdomain_check(domain: str):
+    """Detects known brands placed in subdomains of unofficial domains (e.g. paypal.evil.com)."""
+    if get_official_brand(domain) is not None:
+        return None
+    for label in get_subdomain_labels(domain):
+        tokens = [t for t in re.split(r'[-_]', label) if t]
+        for token in tokens:
+            if token in KNOWN_BRANDS:
+                return token
+    return None
+
+def unofficial_brand_domain_check(domain: str):
+    """Detects known brand names registered on unofficial TLDs (e.g. google.xyz)."""
+    if get_official_brand(domain) is not None:
+        return None
+    reg = get_registered_domain(domain)
+    if reg in KNOWN_BRANDS:
+        return reg
+    return None
 
 def is_typosquatting(domain: str):
     """Returns (bool, matched_brand_or_None)."""
@@ -176,10 +272,13 @@ def predict():
     if model is None:
         return jsonify({"error": "Model not loaded"}), 500
 
-    data = request.get_json(silent=True) or {}
-    url  = str(data.get("url") or "").strip()
-    if not url:
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid JSON body: expected an object"}), 400
+    raw_url = data.get("url")
+    if not isinstance(raw_url, str) or not raw_url.strip():
         return jsonify({"error": "No URL provided"}), 400
+    url = raw_url.strip()
     if not url.lower().startswith(("http://", "https://")):
         url = "http://" + url
 
@@ -191,9 +290,8 @@ def predict():
         if not domain:
             return jsonify({"error": "Please enter a valid URL"}), 400
 
-        # ── Whitelist check (Top brands are never phishing) ──
-        reg = get_registered_domain(domain)
-        if not has_at_in_netloc and reg in KNOWN_BRANDS:
+        # ── Whitelist check (exact official domains and their subdomains only) ──
+        if not has_at_in_netloc and get_official_brand(domain) is not None:
             threading.Thread(target=geolocate_async, args=(url, "Legitimate"), daemon=True).start()
             return jsonify({
                 "result": "Legitimate", 
@@ -207,22 +305,44 @@ def predict():
         is_ip  = bool(re.match(r'^(\d{1,3}\.){3}\d{1,3}$', domain))
         is_short = is_shortener(domain)
         is_typo, typo_brand = is_typosquatting(domain)
+        unofficial_brand = unofficial_brand_domain_check(domain)
+        sub_brand = brand_in_subdomain_check(domain)
         imp_brand = brand_impersonation_check(url, domain)
 
-        hard_phishing = is_ip or is_short or is_typo or has_at_in_netloc or (imp_brand is not None)
+        hard_phishing = (
+            is_ip or is_short or is_typo or has_at_in_netloc
+            or (unofficial_brand is not None)
+            or (sub_brand is not None)
+            or (imp_brand is not None)
+        )
 
         if hard_phishing:
-            brand = typo_brand or imp_brand
+            brand = typo_brand or unofficial_brand or sub_brand or imp_brand
             safe_url = BRAND_URLS.get(brand) if brand else None
             reasons = []
             if is_ip:    reasons.append("IP address used as domain")
             if is_short: reasons.append("URL shortener hides real destination")
             if has_at_in_netloc: reasons.append("@ symbol tricks the browser")
             if is_typo:  reasons.append(f"Typosquatting: looks like '{typo_brand}' official site")
-            if imp_brand and not is_typo:
+            if unofficial_brand and not is_typo:
+                reasons.append(f"Unofficial domain impersonating '{unofficial_brand}'")
+            if sub_brand and not is_typo:
+                reasons.append(f"Brand '{sub_brand}' impersonated in subdomain")
+            if imp_brand and not is_typo and not sub_brand and not unofficial_brand:
                 reasons.append(f"Brand '{imp_brand}' impersonated in URL path")
             threading.Thread(target=geolocate_async, args=(url, "Phishing"), daemon=True).start()
             return jsonify({"result": "Phishing", "confidence": 97, "reasons": reasons, "safe_url": safe_url})
+
+        # ── Restricted government/educational/military TLDs (after hard rules) ──
+        if is_trusted_tld(domain):
+            threading.Thread(target=geolocate_async, args=(url, "Legitimate"), daemon=True).start()
+            return jsonify({
+                "result": "Legitimate",
+                "confidence": 95,
+                "reasons": [],
+                "safe_url": None,
+                "message": "Verified restricted government/educational domain"
+            })
 
         # ── ML model ──
         features_df = extract_features(url)
