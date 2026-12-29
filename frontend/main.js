@@ -89,7 +89,7 @@ async function checkURL() {
     renderResult(data, url);
   } catch(e) {
     resultEl.className = 'warn';
-    resultEl.innerHTML = '<div class="result-inner"><div class="result-header"><div class="result-icon">⚠️</div><div><div class="result-title">Server Unreachable</div><div class="result-sub">Make sure Flask is running on port 5000.</div></div></div></div>';
+    resultEl.innerHTML = '<div class="result-inner"><div class="result-header"><div class="result-icon">⚠️</div><div><div class="result-title">Server Unreachable</div><div class="result-sub">Unable to reach the scanning service right now. Please wait a moment and try again.</div></div></div></div>';
   } finally {
     scanBtn.disabled = false;
     scanBtn.querySelector('#btnText').textContent = 'Scan URL Now';

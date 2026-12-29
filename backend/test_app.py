@@ -174,3 +174,66 @@ def test_login_route_removed(client):
     res = client.post("/login", json={"email": "admin@gmail.com", "password": "1234"})
     assert res.status_code in (404, 405)
 
+
+def test_map_data_strips_path_query_and_username(client):
+    phish_app.scan_history.clear()
+    phish_app.scan_history.append({
+        "url": "https://alice:secret123@Example.COM:8443/private/reset?token=abc123&next=/home#frag",
+        "result": "Legitimate",
+        "lat": 37.75,
+        "lon": -97.82,
+        "country": "United States",
+        "city": "",
+        "timestamp": "2026-12-29T10:00:00",
+    })
+    try:
+        res = client.get("/map-data")
+        assert res.status_code == 200
+        scans = res.get_json()["scans"]
+        assert len(scans) == 1
+        assert scans[0]["url"] == "example.com"
+        for leaked in ("alice", "secret123", "8443", "private", "reset", "token", "abc123", "frag"):
+            assert leaked not in scans[0]["url"]
+    finally:
+        phish_app.scan_history.clear()
+
+
+def test_geolocate_async_stores_hostname_only(monkeypatch):
+    phish_app.scan_history.clear()
+
+    class DummyResp:
+        def json(self):
+            return {"lat": 12.97, "lon": 77.59, "country": "India", "city": "Bengaluru"}
+
+    monkeypatch.setattr(phish_app.socket, "gethostbyname", lambda host: "93.184.216.34")
+    monkeypatch.setattr(phish_app.http, "get", lambda *args, **kwargs: DummyResp())
+
+    try:
+        phish_app.geolocate_async(
+            "https://bob:pw99@sub.example.com:8080/dashboard?session=xyz987#top",
+            "Legitimate",
+        )
+        assert len(phish_app.scan_history) == 1
+        entry = phish_app.scan_history[0]
+        assert entry["url"] == "sub.example.com"
+        for leaked in ("bob", "pw99", "8080", "dashboard", "session", "xyz987", "top"):
+            assert leaked not in entry["url"]
+    finally:
+        phish_app.scan_history.clear()
+
+
+def test_map_data_does_not_expose_full_url_on_lookup_failure(monkeypatch):
+    phish_app.scan_history.clear()
+
+    def fail_dns(host):
+        raise OSError("dns fail")
+
+    monkeypatch.setattr(phish_app.socket, "gethostbyname", fail_dns)
+
+    try:
+        phish_app.geolocate_async("https://user:pass@secret.example.org/token?k=v", "Phishing")
+        assert len(phish_app.scan_history) == 1
+        assert phish_app.scan_history[0]["url"] == "secret.example.org"
+    finally:
+        phish_app.scan_history.clear()
+

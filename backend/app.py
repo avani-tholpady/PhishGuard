@@ -233,11 +233,26 @@ def brand_impersonation_check(url: str, domain: str):
                 return brand
     return None
 
+def extract_public_hostname(url: str) -> str:
+    """Return only the normalized hostname (no scheme, username, port, path, query, or fragment)."""
+    raw = str(url or "").strip()
+    if not raw:
+        return ""
+    if not raw.lower().startswith(("http://", "https://")):
+        raw = "http://" + raw
+    try:
+        parsed = urlparse(raw)
+        netloc = (parsed.netloc or "").lower()
+        return (parsed.hostname or netloc.split("@")[-1].split(":")[0]).lower().rstrip(".")
+    except ValueError:
+        return ""
+
 def geolocate_async(url: str, result: str):
     """Geolocate in background thread — does not slow down response."""
+    domain = extract_public_hostname(url)
     try:
-        parsed = urlparse(url)
-        domain = (parsed.hostname or (parsed.netloc or '').split('@')[-1].split(':')[0]).lower().rstrip('.')
+        if not domain:
+            return
         if re.match(r'^(\d{1,3}\.){3}\d{1,3}$', domain):
             ip = domain
         else:
@@ -249,7 +264,7 @@ def geolocate_async(url: str, result: str):
         data = r.json()
         if data.get('lat'):
             scan_history.append({
-                'url': url,
+                'url': domain,
                 'result': result,
                 'lat': data['lat'],
                 'lon': data['lon'],
@@ -258,9 +273,9 @@ def geolocate_async(url: str, result: str):
                 'timestamp': datetime.datetime.now().isoformat(),
             })
     except Exception:
-        # Still record without geo
+        # Still record without geo (hostname only, never full URL)
         scan_history.append({
-            'url': url, 'result': result,
+            'url': domain, 'result': result,
             'lat': None, 'lon': None,
             'timestamp': datetime.datetime.now().isoformat(),
         })
@@ -394,8 +409,12 @@ def feedback():
 
 @app.route("/map-data", methods=["GET"])
 def map_data():
-    geo_scans = [s for s in scan_history if s.get('lat')]
-    return jsonify({"scans": list(geo_scans)})
+    geo_scans = [
+        {**s, 'url': extract_public_hostname(s.get('url', ''))}
+        for s in scan_history
+        if s.get('lat')
+    ]
+    return jsonify({"scans": geo_scans})
 
 
 if __name__ == "__main__":

@@ -43,8 +43,24 @@ Paste a URL or upload a QR code image to check whether it appears legitimate or 
 - **QR Code Scanner** — Client-side QR decoding via `jsQR`; decoded URLs are scanned automatically.
 - **Safe URL Suggestion** — Returns `safe_url` when a known brand is impersonated or typosquatted.
 - **PDF Report Export** — Client-side scan report export via `jsPDF`.
-- **Live Threat Map** — Interactive Leaflet world map (`frontend/map.html`) displaying geolocated scan results from `/map-data` (resolved via `ip-api.com` in a background thread).
+- **Live Threat Map** — Interactive Leaflet world map (`frontend/map.html`) displaying geolocated scan hostnames (never paths, queries, or credentials) from `/map-data` (resolved via `ip-api.com` in a background thread).
 - **User Feedback Logging** — Thumbs up/down ratings posted to `/feedback` are appended to `backend/feedback_log.csv`.
+
+---
+
+## 📊 Verified Model Metrics
+
+Evaluated `backend/model/phishing_model.pkl` **alone** on the stratified 20% hold-out split from `backend/train_model.py` (`backend/phishing_dataset.csv`: 11,055 rows + `backend/raw_urls_dataset.csv`: 118,329 rows = **129,384 total**; **103,507 train** / **25,877 test**):
+
+| Metric | Value |
+|---|---|
+| **Accuracy** | `82.72%` |
+| **Precision (Phishing)** | `81.83%` |
+| **Recall (Phishing)** | `83.98%` |
+| **False Positives** | `2,405 / 12,980` (`18.53%` of legitimate rows) |
+| **Confusion Matrix** | `TN=10,575`, `FP=2,405`, `FN=2,066`, `TP=10,831` |
+
+> **Note:** Both CSVs store pre-extracted numerical features only (not raw URL strings), so there is **no held-out raw labelled URL dataset** in the repository to measure the **full app (rules + model)**. No full-app accuracy figure is claimed here. In addition, discrete 12-feature rows can duplicate across the train/test split (training accuracy on the same split is `82.76%`).
 
 ---
 
@@ -70,6 +86,8 @@ Paste a URL or upload a QR code image to check whether it appears legitimate or 
 
 ```text
 PhishGuard/
+├── .github/workflows/
+│   └── tests.yml               # Runs pytest on every push and pull request
 ├── backend/
 │   ├── app.py                  # Flask server, API routes & detection logic
 │   ├── feature_extraction.py   # 12-feature extractor & domain helpers
@@ -158,14 +176,14 @@ Record whether a scan result was accurate (appends to `backend/feedback_log.csv`
 
 ### `GET /map-data`
 
-Return recent geolocated scans kept in memory (up to 100 entries).
+Return recent geolocated scans kept in memory (up to 100 entries). For privacy, `url` contains **only the hostname** — never scheme, username/password, port, path, query string, or fragment.
 
 **Response (`200 OK`):**
 ```json
 {
   "scans": [
     {
-      "url": "https://example.com",
+      "url": "example.com",
       "result": "Legitimate",
       "lat": 37.751,
       "lon": -97.822,
