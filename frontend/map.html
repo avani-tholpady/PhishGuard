@@ -33,7 +33,6 @@
     .stat-card .num{font-size:1.8rem;font-weight:800;background:linear-gradient(90deg,var(--neon2),var(--neon3));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
     .stat-card .label{font-size:.8rem;color:var(--muted);margin-top:4px}
 
-    .leaflet-tile-pane{filter:brightness(0.7) contrast(1.2) saturate(0.3) hue-rotate(180deg)}
     .leaflet-popup-content-wrapper{background:#1e293b;color:#f1f5f9;border-radius:10px;border:1px solid rgba(99,102,241,0.3)}
     .leaflet-popup-tip{background:#1e293b}
 
@@ -67,10 +66,13 @@
 </div>
 
 <script>
-  // Dark map tiles
+  // Dark map tiles (Esri World Dark Gray — no API key required)
   const map = L.map('map').setView([20, 0], 2);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; CartoDB', maxZoom: 18
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ', maxZoom: 16
+  }).addTo(map);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 16
   }).addTo(map);
   const markersLayer = L.layerGroup().addTo(map);
 
