@@ -131,3 +131,46 @@ def test_predict_missing_or_invalid_url_returns_400(client, payload):
     assert res.status_code == 400
     assert "error" in res.get_json()
 
+
+@pytest.mark.parametrize("url", [
+    "https://github.io",
+    "https://paypal.me/abc",
+    "https://login.microsoftonline.com",
+])
+def test_additional_official_domains_legitimate(client, url):
+    res = client.post("/predict", json={"url": url})
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["result"] == "Legitimate"
+
+
+def test_github_io_subdomain_impersonation_still_phishing(client):
+    res = client.post("/predict", json={"url": "http://paypal.github.io/login"})
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["result"] == "Phishing"
+    assert data["reasons"]
+
+
+@pytest.mark.parametrize("url", [
+    "http://paypal.com.",
+    "https://www.google.com.",
+])
+def test_trailing_dot_official_domain_legitimate(client, url):
+    res = client.post("/predict", json={"url": url})
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["result"] == "Legitimate"
+
+
+def test_trailing_dot_phishing_still_caught(client):
+    res = client.post("/predict", json={"url": "http://google.xyz."})
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["result"] == "Phishing"
+
+
+def test_login_route_removed(client):
+    res = client.post("/login", json={"email": "admin@gmail.com", "password": "1234"})
+    assert res.status_code in (404, 405)
+

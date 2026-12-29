@@ -52,9 +52,9 @@ OFFICIAL_DOMAINS = {
     'amazon':        {'amazon.com', 'amazon.in', 'amazon.co.in', 'amazon.co.uk',
                       'amazon.de', 'amazon.fr', 'amazon.co.jp', 'amazon.ca', 'amazon.com.au'},
     'apple':         {'apple.com', 'icloud.com'},
-    'microsoft':     {'microsoft.com', 'live.com', 'outlook.com', 'office.com', 'azure.com'},
+    'microsoft':     {'microsoft.com', 'microsoftonline.com', 'live.com', 'outlook.com', 'office.com', 'azure.com'},
     'netflix':       {'netflix.com'},
-    'paypal':        {'paypal.com'},
+    'paypal':        {'paypal.com', 'paypal.me'},
     'ebay':          {'ebay.com', 'ebay.in', 'ebay.co.uk'},
     'linkedin':      {'linkedin.com'},
     'whatsapp':      {'whatsapp.com'},
@@ -85,6 +85,11 @@ OFFICIAL_DOMAINS = {
     'axisbank':      {'axisbank.com'},
 }
 
+# Multi-tenant domains where ONLY the exact apex domain is trusted (subdomains are NOT trusted)
+EXACT_OFFICIAL_DOMAINS = {
+    'github.io': 'github',
+}
+
 TRUSTED_TLDS = {'gov', 'edu', 'mil'}
 TRUSTED_SLD_PREFIXES = ('gov.', 'edu.', 'ac.', 'mil.')
 
@@ -107,7 +112,9 @@ def is_shortener(domain: str) -> bool:
     return any(domain == s or domain.endswith("." + s) for s in SHORTENERS)
 
 def get_official_brand(domain: str):
-    """Returns brand name if domain is an exact official domain or its subdomain."""
+    """Returns brand name if domain is an official domain (exact or allowed subdomain)."""
+    if domain in EXACT_OFFICIAL_DOMAINS:
+        return EXACT_OFFICIAL_DOMAINS[domain]
     for brand, domains in OFFICIAL_DOMAINS.items():
         if any(domain == d or domain.endswith("." + d) for d in domains):
             return brand
@@ -230,7 +237,7 @@ def geolocate_async(url: str, result: str):
     """Geolocate in background thread — does not slow down response."""
     try:
         parsed = urlparse(url)
-        domain = (parsed.netloc or '').lower().split(':')[0]
+        domain = (parsed.hostname or (parsed.netloc or '').split('@')[-1].split(':')[0]).lower().rstrip('.')
         if re.match(r'^(\d{1,3}\.){3}\d{1,3}$', domain):
             ip = domain
         else:
@@ -286,7 +293,7 @@ def predict():
         parsed = urlparse(url)
         netloc = (parsed.netloc or '').lower()
         has_at_in_netloc = '@' in netloc
-        domain = (parsed.hostname or netloc.split('@')[-1].split(':')[0]).lower()
+        domain = (parsed.hostname or netloc.split('@')[-1].split(':')[0]).lower().rstrip('.')
         if not domain:
             return jsonify({"error": "Please enter a valid URL"}), 400
 
@@ -389,18 +396,6 @@ def feedback():
 def map_data():
     geo_scans = [s for s in scan_history if s.get('lat')]
     return jsonify({"scans": list(geo_scans)})
-
-
-@app.route("/login", methods=["POST"])
-def login():
-    data = request.get_json(silent=True)
-    if not data:
-        return jsonify({"status": "fail", "message": "Invalid JSON"}), 400
-    email    = data.get("email")
-    password = data.get("password")
-    if email == "admin@gmail.com" and password == "1234":
-        return jsonify({"status": "success"})
-    return jsonify({"status": "fail", "message": "Invalid email or password"})
 
 
 if __name__ == "__main__":

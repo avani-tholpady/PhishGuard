@@ -63,7 +63,7 @@ def extract_features(url: str) -> pd.DataFrame:
     """
     parsed = urlparse(url)
     netloc = (parsed.netloc or '').lower()
-    domain_no_port = (parsed.hostname or netloc.split('@')[-1].split(':')[0]).lower()
+    domain_no_port = (parsed.hostname or netloc.split('@')[-1].split(':')[0]).lower().rstrip('.')
     path = parsed.path
 
     # 1. IP address in URL hostname

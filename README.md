@@ -22,9 +22,9 @@
 
 ## 📖 What is PhishGuard?
 
-PhishGuard is a real-time URL threat detection tool that uses an **ensemble machine learning model** trained on 129,000+ URLs to identify phishing attempts instantly — before they can steal your data.
+PhishGuard is a real-time URL threat detection web app combining rule-based security checks with an **ensemble machine learning model** (`RandomForestClassifier` + `GradientBoostingClassifier` + `ExtraTreesClassifier`) trained on 12 URL-based features.
 
-Just paste a URL (or upload a QR code), hit scan, and within a second you'll know whether the link is safe or malicious. If it's a phishing site, PhishGuard even tells you the legitimate version of that website to visit instead.
+Paste a URL or upload a QR code image to check whether it appears legitimate or shows phishing indicators. When brand impersonation or typosquatting is detected, PhishGuard also suggests the official website URL.
 
 ---
 
@@ -32,43 +32,19 @@ Just paste a URL (or upload a QR code), hit scan, and within a second you'll kno
 
 **[https://phishguard-ie36.onrender.com](https://phishguard-ie36.onrender.com)**
 
-> 💤 Hosted on Render's free tier — first load may take ~30 seconds if the server went idle.
+> 💤 Hosted on Render's free tier — the first request may take ~30–60 seconds if the service went idle.
 
 ---
 
 ## ✨ Features
 
-### 🤖 Ensemble ML Detection
-Three machine learning models vote together on every URL, making the verdict more robust and accurate than any single model alone. Trained on 129K+ real-world phishing and legitimate URLs.
-
-### 📷 QR Code Scanner
-Don't just paste URLs — upload or drag-and-drop a QR code image. PhishGuard extracts the hidden URL and scans it automatically.
-
-### 🔗 Safe URL Suggestion
-When a phishing URL is detected, PhishGuard identifies the brand being impersonated and shows you the real, legitimate website to visit instead.
-
-### 📄 PDF Report Export
-Download a professional scan report in PDF format — useful for documenting evidence, security audits, or sharing findings with your team.
-
-### 🗺️ Live Threat Map
-An interactive world map that visualizes where scanned URLs are hosted, showing the geographic distribution of phishing attacks in real time.
-
-### 👍 User Feedback Loop
-Agree or disagree with a scan result? Your ratings feed back into the system to continuously improve future model versions.
-
-### 🔐 User Accounts
-Sign up and log in to save your scan history and personalize your PhishGuard experience.
-
----
-
-## 📊 Model Performance
-
-| Metric | Value |
-|---|---|
-| 🗂️ Training Dataset | 129,000+ URLs |
-| 🎯 Model Accuracy | 83% |
-| 🔍 Detection Features | 12 |
-| ⚡ Scan Speed | < 1 second |
+- **Ensemble ML Detection** — Soft-voting ensemble loaded from `backend/model/phishing_model.pkl` using 12 URL features extracted in `backend/feature_extraction.py`.
+- **Rule-Based Checks & Allowlists** — Verifies exact official domains (and allowed subdomains, excluding user-content subdomains such as `*.github.io`), trusts restricted `.gov` / `.edu` / `.mil` / `.gov.*` / `.edu.*` / `.ac.*` domains when no hard rule triggers, and flags IP hostnames, URL shorteners, `@` in the host, typosquatting (with digit lookalike normalization), unofficial brand TLDs, brand names in subdomains, and brand impersonation in paths.
+- **QR Code Scanner** — Client-side QR decoding via `jsQR`; decoded URLs are scanned automatically.
+- **Safe URL Suggestion** — Returns `safe_url` when a known brand is impersonated or typosquatted.
+- **PDF Report Export** — Client-side scan report export via `jsPDF`.
+- **Live Threat Map** — Interactive Leaflet world map (`frontend/map.html`) displaying geolocated scan results from `/map-data` (resolved via `ip-api.com` in a background thread).
+- **User Feedback Logging** — Thumbs up/down ratings posted to `/feedback` are appended to `backend/feedback_log.csv`.
 
 ---
 
@@ -77,43 +53,38 @@ Sign up and log in to save your scan history and personalize your PhishGuard exp
 ### Backend
 | Library | Role |
 |---|---|
-| **Flask** | Web framework & API server |
-| **Flask-CORS** | Handles cross-origin requests |
-| **scikit-learn** | Ensemble ML model |
-| **pandas** | Data processing |
-| **numpy** | Numerical computations |
-| **requests** | External HTTP calls |
+| **Flask** | Web framework, API endpoints & static file serving |
+| **Flask-CORS** | Cross-origin resource sharing |
+| **scikit-learn (`1.8.0`)** | Ensemble ML model (`VotingClassifier`) |
+| **pandas** & **numpy** | Feature DataFrame & numerical processing |
+| **requests** | Background IP geolocation lookup (`ip-api.com`) |
 | **gunicorn** | Production WSGI server |
-| **jsonschema** | Request validation |
 
 ### Frontend
-| Technology | Role |
-|---|---|
-| **HTML** | Page structure |
-| **CSS** | Styling & animations |
-| **JavaScript** | Interactivity & API calls |
+- **HTML / CSS / JavaScript** (`main.html`, `main.css`, `main.js`, `map.html`)
+- **jsQR** (QR decoding), **jsPDF** (PDF export), **Leaflet** (threat map)
 
 ---
 
 ## 📁 Project Structure
 
-```
+```text
 PhishGuard/
 ├── backend/
-│   ├── app.py              # Flask app — API routes & detection logic
-│   └── requirements.txt    # Python dependencies
-│
+│   ├── app.py                  # Flask server, API routes & detection logic
+│   ├── feature_extraction.py   # 12-feature extractor & domain helpers
+│   ├── requirements.txt        # Python dependencies (scikit-learn==1.8.0)
+│   ├── test_app.py             # Pytest test suite
+│   ├── train_model.py          # Model training script
+│   ├── fetch_data.py           # Dataset download & feature extraction script
+│   └── model/
+│       └── phishing_model.pkl  # Active 12-feature ensemble model
 ├── frontend/
-│   ├── index.html          # Landing page
-│   ├── main.html           # URL & QR code scanner
-│   ├── map.html            # Live threat map
-│   ├── login.html          # Login & signup
-│   └── assets/             # CSS, JS, images
-│
-├── model/
-│   └── *.pkl               # Trained ML model files
-│
-├── render.yaml             # Render deployment config
+│   ├── main.html               # URL & QR code scanner page
+│   ├── main.css                # Scanner styles
+│   ├── main.js                 # Scanner, QR, feedback & PDF logic
+│   └── map.html                # Live threat map page
+├── render.yaml                 # Render deployment configuration
 └── README.md
 ```
 
@@ -121,55 +92,31 @@ PhishGuard/
 
 ## 🚀 Run Locally
 
-### 1. Clone the repo
 ```bash
 git clone https://github.com/avani-tholpady/PhishGuard.git
 cd PhishGuard
+python -m venv .venv
+# Windows: .venv\Scripts\activate  |  macOS/Linux: source .venv/bin/activate
+pip install -r backend/requirements.txt
+python backend/app.py
 ```
 
-### 2. Install dependencies
+Open `http://localhost:5000` in your browser.
+
+### Run Tests
+
 ```bash
-cd backend
-pip install -r requirements.txt
+pip install pytest
+pytest backend/test_app.py -v
 ```
-
-### 3. Start the server
-```bash
-python app.py
-```
-
-### 4. Open in browser
-```
-http://localhost:5000
-```
-
----
-
-## ☁️ Deploy Your Own Instance
-
-PhishGuard is deployed on **[Render](https://render.com)** (free tier). To deploy your own:
-
-1. Fork this repository
-2. Go to [render.com](https://render.com) and sign up
-3. Click **New +** → **Web Service** → connect your forked repo
-4. Configure the service:
-
-   | Setting | Value |
-   |---|---|
-   | Root Directory | `backend` |
-   | Runtime | Python 3 |
-   | Build Command | `pip install -r requirements.txt` |
-   | Start Command | `gunicorn app:app` |
-
-5. Click **Create Web Service** — your app goes live in ~3 minutes ✅
 
 ---
 
 ## 🔌 API Reference
 
-### `POST /scan`
+### `POST /predict`
 
-Scan a URL for phishing threats.
+Analyze a URL for phishing indicators.
 
 **Request:**
 ```json
@@ -178,40 +125,82 @@ Scan a URL for phishing threats.
 }
 ```
 
-**Response:**
+**Response (`200 OK`):**
+```json
+{
+  "result": "Legitimate",
+  "confidence": 85,
+  "reasons": [],
+  "safe_url": null
+}
+```
+
+When a URL matches an official brand domain or a restricted `.gov`/`.edu`/`.mil` domain, an additional `"message"` field is included. When phishing is detected, `"reasons"` lists the triggered indicators and `"safe_url"` contains the official site URL if a brand match was found (otherwise `null`).
+
+**Error Responses:**
+- `400 Bad Request` — `{"error": "..."}` when the JSON body is not an object, is invalid JSON, or `url` is missing/empty/malformed.
+- `500 Internal Server Error` — `{"error": "Model not loaded"}` if the model file failed to load, or an unexpected server error.
+
+### `POST /feedback`
+
+Record whether a scan result was accurate (appends to `backend/feedback_log.csv`).
+
+**Request:**
 ```json
 {
   "url": "https://example.com",
-  "is_phishing": false,
-  "confidence": 0.97,
-  "safe_alternative": null
+  "result": "Legitimate",
+  "correct": true
 }
 ```
+
+**Response (`200 OK`):** `{"status": "success"}` (or `400 {"status": "fail"}` on invalid JSON).
+
+### `GET /map-data`
+
+Return recent geolocated scans kept in memory (up to 100 entries).
+
+**Response (`200 OK`):**
+```json
+{
+  "scans": [
+    {
+      "url": "https://example.com",
+      "result": "Legitimate",
+      "lat": 37.751,
+      "lon": -97.822,
+      "country": "United States",
+      "city": "",
+      "timestamp": "2026-12-29T10:00:00.000000"
+    }
+  ]
+}
+```
+
+### Static Routes
+- `GET /` — serves `frontend/main.html`
+- `GET /<path:path>` — serves static files from `frontend/`
+
+---
+
+## ☁️ Deploy on Render
+
+Uses `render.yaml`:
+| Setting | Value |
+|---|---|
+| Root Directory | `backend` |
+| Runtime | Python |
+| Build Command | `pip install -r requirements.txt` |
+| Start Command | `gunicorn app:app` |
+
+> Note: `scan_history` (for `/map-data`) is stored in memory and resets on restart/sleep, and `backend/feedback_log.csv` is written to ephemeral local disk on Render's free tier.
 
 ---
 
 ## 🤝 Contributing
 
-Contributions, ideas, and bug reports are welcome!
-
 1. Fork the repo
-2. Create your branch: `git checkout -b feature/amazing-feature`
-3. Commit your changes: `git commit -m "add amazing feature"`
-4. Push: `git push origin feature/amazing-feature`
+2. Create your branch: `git checkout -b feature/your-feature`
+3. Commit your changes: `git commit -m "Describe your change"`
+4. Push: `git push origin feature/your-feature`
 5. Open a Pull Request
-
----
-
-## 📄 License
-
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
-
----
-
-<div align="center">
-
-⭐ **If PhishGuard helped you, give it a star!** ⭐
-
-*Helping make the internet a safer place, one URL at a time.*
-
-</div>
