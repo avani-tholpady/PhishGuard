@@ -3,13 +3,13 @@ from flask_cors import CORS
 import pickle, os, re, socket, csv, datetime, threading
 from urllib.parse import urlparse
 from difflib import SequenceMatcher
-from feature_extraction import extract_features, SHORTENERS, FEATURE_COLS, SUSPICIOUS_KEYWORDS
+from feature_extraction import extract_features, SHORTENERS, FEATURE_COLS, SUSPICIOUS_KEYWORDS, SECOND_LEVEL_TLDS, get_registered_domain
 import requests as http
 from collections import deque
 
 BASE_DIR     = os.path.dirname(os.path.abspath(__file__))
 FRONTEND_DIR = os.path.abspath(os.path.join(BASE_DIR, "..", "frontend"))
-MODEL_PATH   = os.path.abspath(os.path.join(BASE_DIR, "..", "model", "phishing_model.pkl"))
+MODEL_PATH   = os.path.join(BASE_DIR, "model", "phishing_model.pkl")
 FEEDBACK_CSV = os.path.join(BASE_DIR, "feedback_log.csv")
 
 app = Flask(__name__, static_folder=FRONTEND_DIR, template_folder=FRONTEND_DIR)
@@ -34,10 +34,13 @@ BRAND_URLS = {
     'bankofamerica':'https://www.bankofamerica.com',
     'wellsfargo':'https://www.wellsfargo.com','chase':'https://www.chase.com',
     'citibank':'https://www.citibank.com','hsbc':'https://www.hsbc.com',
-    'sbi':'https://www.onlinesbi.sbi','icicibank':'https://www.icicibank.com',
+    'sbi':'https://www.onlinesbi.sbi','onlinesbi':'https://www.onlinesbi.sbi',
+    'icicibank':'https://www.icicibank.com',
     'hdfcbank':'https://www.hdfcbank.com','axisbank':'https://www.axisbank.com',
 }
 KNOWN_BRANDS = list(BRAND_URLS.keys())
+
+LEET_TRANS = str.maketrans({'0': 'o', '1': 'l', '3': 'e', '4': 'a', '5': 's', '7': 't'})
 
 # In-memory scan history for threat map (last 100 scans with geo)
 scan_history = deque(maxlen=100)
@@ -52,17 +55,21 @@ except Exception as e:
     model = None
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
-def get_registered_domain(domain: str) -> str:
-    parts = domain.split('.')
-    return parts[-2] if len(parts) >= 2 else domain
+def is_shortener(domain: str) -> bool:
+    return any(domain == s or domain.endswith("." + s) for s in SHORTENERS)
 
 def is_typosquatting(domain: str):
     """Returns (bool, matched_brand_or_None)."""
     reg = get_registered_domain(domain)
+    norm_reg = reg.translate(LEET_TRANS)
     for brand in KNOWN_BRANDS:
         if reg == brand:
             return False, None
-        if SequenceMatcher(None, reg, brand).ratio() > 0.87:
+        if norm_reg == brand:
+            return True, brand
+        if SequenceMatcher(None, reg, brand).ratio() >= 0.85:
+            return True, brand
+        if norm_reg != reg and SequenceMatcher(None, norm_reg, brand).ratio() >= 0.85:
             return True, brand
     return False, None
 
@@ -73,6 +80,8 @@ def get_detection_reasons(features_df, url: str, domain: str) -> list:
         reasons.append("IP address used as domain")
     if row.get('URLURL_Length ', -1) == 1:
         reasons.append("URL is unusually long (>75 chars)")
+    elif row.get('URLURL_Length ', -1) == 0:
+        reasons.append("URL is moderately long (54-75 chars)")
     if row.get('Shortining_Service ', -1) == 1:
         reasons.append("URL shortener hides real destination")
     if row.get('having_At_Symbol ', -1) == 1:
@@ -83,6 +92,8 @@ def get_detection_reasons(features_df, url: str, domain: str) -> list:
         reasons.append("Dash (-) in domain name")
     if row.get('having_Sub_Domain ', -1) == 1:
         reasons.append("Multiple subdomains detected")
+    elif row.get('having_Sub_Domain ', -1) == 0:
+        reasons.append("Extra subdomain level detected")
     if row.get('HTTPS_token ', -1) == 1:
         reasons.append("'https' word faked in domain name")
     if row.get('port ', -1) == 1:
@@ -165,20 +176,24 @@ def predict():
     if model is None:
         return jsonify({"error": "Model not loaded"}), 500
 
-    data = request.get_json()
-    url  = (data.get("url") or "").strip()
+    data = request.get_json(silent=True) or {}
+    url  = str(data.get("url") or "").strip()
     if not url:
         return jsonify({"error": "No URL provided"}), 400
-    if not url.startswith("http://") and not url.startswith("https://"):
+    if not url.lower().startswith(("http://", "https://")):
         url = "http://" + url
 
     try:
         parsed = urlparse(url)
-        domain = (parsed.netloc or '').lower().split(':')[0]
+        netloc = (parsed.netloc or '').lower()
+        has_at_in_netloc = '@' in netloc
+        domain = (parsed.hostname or netloc.split('@')[-1].split(':')[0]).lower()
+        if not domain:
+            return jsonify({"error": "Please enter a valid URL"}), 400
 
         # ── Whitelist check (Top brands are never phishing) ──
         reg = get_registered_domain(domain)
-        if reg in KNOWN_BRANDS:
+        if not has_at_in_netloc and reg in KNOWN_BRANDS:
             threading.Thread(target=geolocate_async, args=(url, "Legitimate"), daemon=True).start()
             return jsonify({
                 "result": "Legitimate", 
@@ -190,11 +205,11 @@ def predict():
 
         # ── Hard rules ──
         is_ip  = bool(re.match(r'^(\d{1,3}\.){3}\d{1,3}$', domain))
-        is_short = any(s in domain for s in SHORTENERS)
+        is_short = is_shortener(domain)
         is_typo, typo_brand = is_typosquatting(domain)
         imp_brand = brand_impersonation_check(url, domain)
 
-        hard_phishing = is_ip or is_short or is_typo or (imp_brand is not None)
+        hard_phishing = is_ip or is_short or is_typo or has_at_in_netloc or (imp_brand is not None)
 
         if hard_phishing:
             brand = typo_brand or imp_brand
@@ -202,6 +217,7 @@ def predict():
             reasons = []
             if is_ip:    reasons.append("IP address used as domain")
             if is_short: reasons.append("URL shortener hides real destination")
+            if has_at_in_netloc: reasons.append("@ symbol tricks the browser")
             if is_typo:  reasons.append(f"Typosquatting: looks like '{typo_brand}' official site")
             if imp_brand and not is_typo:
                 reasons.append(f"Brand '{imp_brand}' impersonated in URL path")
@@ -226,6 +242,8 @@ def predict():
         threading.Thread(target=geolocate_async, args=(url, result), daemon=True).start()
         return jsonify({"result": result, "confidence": confidence, "reasons": reasons, "safe_url": safe_url})
 
+    except ValueError:
+        return jsonify({"error": "Please enter a valid URL"}), 400
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 

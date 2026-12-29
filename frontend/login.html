@@ -388,6 +388,8 @@
     <div class="form-title">Create account ✨</div>
     <div class="form-sub">Join PhishGuard and stay protected</div>
 
+    <div class="error-msg" id="signupError">⚠️ <span id="signupErrorText">Please fill in all fields.</span></div>
+
     <div class="field">
       <input type="text" id="signupName" placeholder="Full name" autocomplete="name"/>
       <label for="signupName">Full name</label>
@@ -541,7 +543,7 @@
     const name  = document.getElementById('signupName').value.trim();
     const email = document.getElementById('signupEmail').value.trim();
     const pass  = document.getElementById('signupPassword').value.trim();
-    if (!name || !email || !pass) { showError('loginError', 'Please fill in all fields.'); return; }
+    if (!name || !email || !pass) { showError('signupError', 'Please fill in all fields.'); return; }
 
     const btn = document.getElementById('signupBtn');
     btn.disabled = true;

@@ -47,7 +47,7 @@ function handleQR(file) {
       if (code && code.data) {
         document.getElementById('urlInput').value = code.data;
         switchScanTab('url');
-        qrDrop.innerHTML = '✅ QR decoded: ' + code.data.substring(0, 50) + '...';
+        qrDrop.textContent = '✅ QR decoded: ' + code.data.substring(0, 50) + (code.data.length > 50 ? '...' : '');
         checkURL();
       } else {
         qrDrop.innerHTML = '❌ No QR code found. Try another image.';
@@ -80,6 +80,11 @@ async function checkURL() {
       method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({url})
     });
     const data = await res.json();
+    if (!res.ok || data.error) {
+      resultEl.className = 'warn';
+      resultEl.innerHTML = `<div class="result-inner"><div class="result-header"><div class="result-icon">⚠️</div><div><div class="result-title">Scan Error</div><div class="result-sub">${escapeHtml(data.error || 'Unable to scan this URL.')}</div></div></div></div>`;
+      return;
+    }
     lastScanData = { url, ...data, timestamp: new Date().toISOString() };
     renderResult(data, url);
   } catch(e) {
@@ -97,40 +102,61 @@ function renderResult(data, url) {
     el.className = 'danger';
     let html = `<div class="result-inner">
       <div class="result-header"><div class="result-icon">🚨</div><div><div class="result-title">PHISHING DETECTED</div><div class="result-sub">This URL shows signs of a phishing attack.</div></div></div>
-      <div class="confidence-bar"><div class="confidence-fill" style="width:${data.confidence||0}%;background:#ef4444"></div></div>
-      <div class="confidence-label">Confidence: ${data.confidence||0}%</div>`;
+      <div class="confidence-bar"><div class="confidence-fill" style="width:${Number(data.confidence)||0}%;background:#ef4444"></div></div>
+      <div class="confidence-label">Confidence: ${Number(data.confidence)||0}%</div>`;
     if (data.reasons && data.reasons.length) {
       html += '<ul class="reasons-list">';
-      data.reasons.forEach(r => html += `<li>${r}</li>`);
+      data.reasons.forEach(r => html += `<li>${escapeHtml(r)}</li>`);
       html += '</ul>';
     }
-    if (data.safe_url) {
-      html += `<div class="safe-url-box">🔒 Safe alternative: <a href="${data.safe_url}" target="_blank">${data.safe_url}</a></div>`;
+    if (data.safe_url && /^https?:\/\//i.test(data.safe_url)) {
+      const safe = escapeHtml(data.safe_url);
+      html += `<div class="safe-url-box">🔒 Safe alternative: <a href="${safe}" target="_blank" rel="noopener noreferrer">${safe}</a></div>`;
     }
-    html += feedbackHTML(url, 'Phishing');
+    html += feedbackHTML();
     html += '<button class="pdf-btn" onclick="downloadPDF()">📄 Download PDF Report</button>';
     html += '</div>';
     el.innerHTML = html;
+    attachFeedbackHandlers(url, 'Phishing');
   } else if (data.result === 'Legitimate') {
     el.className = 'safe';
+    const sub = data.message ? escapeHtml(data.message) : 'No obvious phishing indicators found.';
     let html = `<div class="result-inner">
-      <div class="result-header"><div class="result-icon">✅</div><div><div class="result-title">Appears Legitimate</div><div class="result-sub">No obvious phishing indicators found.</div></div></div>
-      <div class="confidence-bar"><div class="confidence-fill" style="width:${data.confidence||0}%;background:#10b981"></div></div>
-      <div class="confidence-label">Confidence: ${data.confidence||0}%</div>`;
-    html += feedbackHTML(url, 'Legitimate');
+      <div class="result-header"><div class="result-icon">✅</div><div><div class="result-title">Appears Legitimate</div><div class="result-sub">${sub}</div></div></div>
+      <div class="confidence-bar"><div class="confidence-fill" style="width:${Number(data.confidence)||0}%;background:#10b981"></div></div>
+      <div class="confidence-label">Confidence: ${Number(data.confidence)||0}%</div>`;
+    html += feedbackHTML();
     html += '<button class="pdf-btn" onclick="downloadPDF()">📄 Download PDF Report</button>';
     html += '</div>';
     el.innerHTML = html;
+    attachFeedbackHandlers(url, 'Legitimate');
   } else {
     el.className = 'warn';
-    el.innerHTML = `<div class="result-inner"><div class="result-header"><div class="result-icon">⚠️</div><div><div class="result-title">Unexpected</div><div class="result-sub">${JSON.stringify(data)}</div></div></div></div>`;
+    el.innerHTML = `<div class="result-inner"><div class="result-header"><div class="result-icon">⚠️</div><div><div class="result-title">Unexpected</div><div class="result-sub">${escapeHtml(JSON.stringify(data))}</div></div></div></div>`;
   }
 }
 
-function feedbackHTML(url, result) {
+function feedbackHTML() {
   return `<div class="feedback-row" id="feedbackRow">Was this correct?
-    <button class="fb-btn" onclick="sendFeedback('${url}','${result}',true,this)">👍 Yes</button>
-    <button class="fb-btn" onclick="sendFeedback('${url}','${result}',false,this)">👎 No</button></div>`;
+    <button class="fb-btn" data-correct="true">👍 Yes</button>
+    <button class="fb-btn" data-correct="false">👎 No</button></div>`;
+}
+
+function attachFeedbackHandlers(url, result) {
+  const row = document.getElementById('feedbackRow');
+  if (!row) return;
+  row.querySelectorAll('.fb-btn').forEach(btn => {
+    btn.addEventListener('click', () => sendFeedback(url, result, btn.dataset.correct === 'true', btn));
+  });
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 async function sendFeedback(url, result, correct, btn) {
@@ -148,6 +174,10 @@ async function sendFeedback(url, result, correct, btn) {
 // ─── PDF Report ───
 function downloadPDF() {
   if (!lastScanData) return;
+  if (!window.jspdf || !window.jspdf.jsPDF) {
+    alert('PDF library failed to load. Check your internet connection and reload the page.');
+    return;
+  }
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
   const d = lastScanData;

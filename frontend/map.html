@@ -72,6 +72,16 @@
   L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
     attribution: '&copy; CartoDB', maxZoom: 18
   }).addTo(map);
+  const markersLayer = L.layerGroup().addTo(map);
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
 
   async function loadScans() {
     try {
@@ -79,6 +89,7 @@
       const data = await res.json();
       const scans = data.scans || [];
 
+      markersLayer.clearLayers();
       let phish = 0, legit = 0;
       const countries = new Set();
 
@@ -90,14 +101,17 @@
 
         const color = isPhishing ? '#ef4444' : '#10b981';
         const icon = isPhishing ? '🚨' : '✅';
+        const safeUrl = s.url ? escapeHtml(s.url.substring(0, 50) + (s.url.length > 50 ? '...' : '')) : '';
+        const safeLoc = escapeHtml(`${s.city || ''} ${s.country || ''}`.trim());
+        const safeTime = s.timestamp ? escapeHtml(new Date(s.timestamp).toLocaleString()) : '';
 
         L.circleMarker([s.lat, s.lon], {
           radius: 8, fillColor: color, color: color, weight: 2, opacity: 0.9, fillOpacity: 0.5
-        }).addTo(map).bindPopup(
+        }).addTo(markersLayer).bindPopup(
           `<div style="font-family:Inter,sans-serif">
-            <strong>${icon} ${s.result}</strong><br>
-            <span style="font-size:0.82rem;color:#94a3b8">${s.url ? s.url.substring(0,50)+'...' : ''}</span><br>
-            <span style="font-size:0.78rem;color:#64748b">${s.city||''} ${s.country||''} | ${s.timestamp ? new Date(s.timestamp).toLocaleString() : ''}</span>
+            <strong>${icon} ${escapeHtml(s.result || '')}</strong><br>
+            <span style="font-size:0.82rem;color:#94a3b8">${safeUrl}</span><br>
+            <span style="font-size:0.78rem;color:#64748b">${safeLoc}${safeLoc && safeTime ? ' | ' : ''}${safeTime}</span>
           </div>`
         );
       });
